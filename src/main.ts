@@ -1,6 +1,6 @@
 import './style.css'
 import type { Snapshot } from '../shared/loan.ts'
-import { getSnapshot } from './api.ts'
+import { getSnapshot, issue, takeBack } from './api.ts'
 import { renderLedger } from './ledger.ts'
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
@@ -47,9 +47,13 @@ function render() {
   reload.disabled = busy
   document.querySelector('#stock')!.textContent = snapshot ? String(snapshot.stock) : '—'
   renderLedger(ledger, snapshot?.loans ?? [], busy, id => { if (!busy) void submitReturn(id) })
-  // А3: два показателя ещё не связаны с журналом. Правило расчёта — в условии.
-  document.querySelector('#issued')!.textContent = '—'
-  document.querySelector('#available')!.textContent = '—'
+    let activemics = 0;
+  let available = 0;
+if(snapshot!== null){
+  snapshot.loans.forEach(loan =>{if (loan.status === "active"){activemics+=loan.quantity}} )
+ available = snapshot.stock - activemics}
+    document.querySelector('#issued')!.textContent = `${activemics}`
+  document.querySelector('#available')!.textContent = `${available}`
 }
 function setBusy(value: boolean) { busy = value; render() }
 
@@ -76,10 +80,42 @@ reload.addEventListener('click', () => { void load() })
 
 // А3–А4: обработчики выдачи и возврата пока не подключены к API.
 async function submitIssue() {
-  show('Выдача ещё не подключена. Условия работы описаны в задании.', true)
+  const borrower = form.querySelector<HTMLInputElement>('input[name="borrower"]')!
+  const quantity = form.querySelector<HTMLInputElement>('input[name="quantity"]')!
+  const name = borrower.value
+  const count = quantity.valueAsNumber
+  if (busy) return
+  setBusy(true)
+  show('Выдаем микрофоны…')
+  try {
+      const createdLoan = await issue({ borrower: name, quantity: count })
+      borrower.value= ""
+      quantity.valueAsNumber = 1
+      show("Микрофоны выданы")
+    if(snapshot) snapshot.loans.push(createdLoan)
+  } catch (error) {
+    show(error instanceof Error ? error.message : 'Не удалось выдать микрофоны', true)
+  } finally { setBusy(false) }
 }
 async function submitReturn(_id: string) {
-  show('Возврат ещё не подключён. Условия работы описаны в задании.', true)
+  if (busy) return
+  setBusy(true)
+  try{
+    const updateloan = await takeBack(_id);
+    if(snapshot){
+      const index = snapshot.loans.findIndex(loan => _id === loan.id)
+      if(index !== -1){
+        snapshot.loans[index] = updateloan;
+      }
+    }
+    show("Микрофоны возвращены")
+
+  } catch(error){
+show(error instanceof Error ? error.message : "Не удалось вернуть микрофоны", true)
+  }
+  finally{
+    setBusy(false)
+  }
 }
 void load()
 
